@@ -83,6 +83,8 @@ def check_url(
     language: str | None = None,
     with_nav: bool = False,
     trailing_slash: bool = True,
+    *,
+    user_agent: str | None = None,
 ) -> tuple[str, str] | None:
     """Check links for appropriateness and sanity
 
@@ -90,6 +92,7 @@ def check_url(
         url: url to check
         strict: set to True for stricter filtering
         with_redirects: set to True for redirection test (per HTTP HEAD request)
+        user_agent: User-Agent header for redirect checks; None uses the HTTP pool default
         language: set target language (ISO 639-1 codes)
         with_nav: set to True to include navigation pages instead of discarding them
         trailing_slash: preserve trailing slashes (default True); when
@@ -103,7 +106,15 @@ def check_url(
     Raises:
         Nothing: invalid URLs are caught internally and None is returned.
     """
-    return _check_url(url, strict, with_redirects, language, with_nav, trailing_slash)
+    return _check_url(
+        url,
+        strict,
+        with_redirects,
+        language,
+        with_nav,
+        trailing_slash,
+        user_agent=user_agent,
+    )
 
 
 def _check_url(
@@ -115,6 +126,7 @@ def _check_url(
     trailing_slash: bool,
     external: bool | None = None,
     ref_label: str | None = None,
+    user_agent: str | None = None,
 ) -> tuple[str, str] | None:
     """check_url, plus an early host gate: with external set, keep only the links
     on that side of the reference domain label, as is_external would."""
@@ -134,7 +146,7 @@ def _check_url(
 
         # get potential redirect, can raise ValueError
         if with_redirects:
-            url = redirection_test(url)
+            url = redirection_test(url, user_agent=user_agent)
 
         # split and validate
         _, parsed_url = validate_url(url)

@@ -106,6 +106,15 @@ Options add overhead in this order, from cheapest to most expensive:
 
 All options compose freely, e.g. `check_url(url, language='en', strict=True)`.
 
+Pass `user_agent` with `with_redirects=True` to identify redirect-check requests.
+The header applies only to that call and its redirects, without changing other requests:
+
+% skip-example
+```python
+check_url('https://example.org/article', with_redirects=True,
+          user_agent='ResearchCrawler/1.0')
+```
+
 
 (cleaning)=
 ## Cleaning and normalizing URLs
