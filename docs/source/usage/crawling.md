@@ -100,6 +100,20 @@ store.get_download_urls(time_limit=10, max_urls=50)
 Both methods mark the returned URLs as visited, so use one or the other.
 Each call starts after the last domain served, so every domain gets its turn.
 
+Use `get_download_urls_blocking()` when the caller should wait for a domain's
+cooldown instead of handling empty batches itself. It returns as soon as URLs
+are available, or returns an empty list when the store is done. `max_urls` and
+`sleep_time` must be positive. Other threads can add URLs while this call waits.
+
+```python
+store = UrlStore()
+store.add_urls(['https://example.org/article'])
+store.get_download_urls_blocking(time_limit=10, max_urls=50, sleep_time=0.5)
+# ['https://example.org/article']
+store.get_download_urls_blocking()
+# []
+```
+
 
 ## Frontier management
 
