@@ -637,7 +637,8 @@ class UrlStore:
         max_urls: int = 10000,
     ) -> list[str]:
         """Get a list of immediately downloadable URLs according to the given
-        time limit per domain. Each call starts after the last domain served."""
+        time limit per domain. A zero limit disables the cooldown, including
+        calls made at the same instant. Each call starts after the last domain served."""
         with self._lock:
             urls: list[str] = []
             # snapshot the keys: _get_url may merge twin entries and mutate the dict
@@ -646,7 +647,8 @@ class UrlStore:
                 if entry is None or entry.state != State.OPEN:
                     continue
                 if (
-                    not entry.timestamp
+                    time_limit == 0
+                    or not entry.timestamp
                     or (datetime.now() - entry.timestamp).total_seconds() > time_limit
                 ):
                     url = self._get_url(website)
