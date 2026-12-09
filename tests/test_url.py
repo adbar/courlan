@@ -3,6 +3,7 @@ Unit tests for the courlan package: URL cleaning, filtering and utilities.
 """
 
 import sys
+from typing import cast
 from urllib.parse import SplitResult, urlsplit
 
 import pytest
@@ -19,6 +20,7 @@ from courlan import (
     get_base_url,
     get_host_and_path,
     get_hostinfo,
+    is_homepage,
     is_navigation_page,
     is_not_crawlable,
     is_valid_url,
@@ -677,6 +679,115 @@ def test_navigation():
     assert is_not_crawlable("https://test.org/login/") is True
     assert is_not_crawlable("https://test.org/login.php") is True
     assert is_not_crawlable("https://test.org/page") is False
+
+
+def test_homepage():
+    # positive root and variants
+    for url in (
+        "https://example.org",
+        "https://example.org/",
+        "https://example.org//",
+        "http://example.org:8080/",
+        "//example.org/",
+        "/",
+        "/index.php",
+    ):
+        assert is_homepage(url) is True, url
+
+    # positive index filenames and extensions
+    for url in (
+        "/index",
+        "/index/",
+        "/index.html",
+        "/index.htm",
+        "/index.php",
+        "/index.php5",
+        "/default.aspx",
+        "/home",
+        "/home/",
+        "/homepage.html",
+        "/INDEX.HTML",
+    ):
+        assert is_homepage(url) is True, url
+
+    # positive language/locale prefixes
+    for url in (
+        "/en",
+        "/en/",
+        "/en-us/",
+        "/en_US/index.html",
+        "/de/home.php",
+        "/zh-hans/",
+    ):
+        assert is_homepage(url) is True, url
+
+    # positive benign/tracking/language queries and anchors (including issue #75 case)
+    for url in (
+        "https://example.org/index.php?abc=d",
+        "/index.php?abc=d",
+        "https://example.org/?utm_source=x&ref=abc",
+        "https://example.org/index.php?lang=de",
+        "https://example.org/#top",
+        "https://example.org/#/",
+        "https://example.org/#!/",
+    ):
+        assert is_homepage(url) is True, url
+
+    # negative non-homepage paths
+    for url in (
+        "/about",
+        "/contact/",
+        "/blog/index.html",
+        "/en/blog/index.html",
+        "/en/about",
+        "/article-1.html",
+        "/2026/01/post",
+    ):
+        assert is_homepage(url) is False, url
+
+    # negative non-HTML extensions
+    for url in (
+        "/index.xml",
+        "/index.json",
+        "/index.js",
+        "/index.css",
+        "/home.jpg",
+        "/default.pdf",
+        "/index.txt",
+    ):
+        assert is_homepage(url) is False, url
+
+    # negative content/search query parameters
+    for url in (
+        "http://www.case-modder.de/index.php?sec=artikel&id=68&page=1",
+        "https://example.org/?p=42",
+        "https://example.org/?page_id=12",
+        "https://example.org/?s=python",
+        "https://example.org/?q=news",
+        "https://example.org/?search=test",
+        "https://example.org/?tag=seo",
+        "https://example.org/?cat=3",
+    ):
+        assert is_homepage(url) is False, url
+
+    # negative SPA hash subpaths
+    for url in (
+        "https://example.org/#/about",
+        "https://example.org/#!/articles/1",
+    ):
+        assert is_homepage(url) is False, url
+
+    # negative malformed, empty, or non-HTTP inputs
+    for url in (
+        "",
+        "   ",
+        "not-a-url",
+        "mailto:user@example.org",
+        "ftp://example.org/",
+        "http://[::1",
+    ):
+        assert is_homepage(url) is False, url
+    assert is_homepage(cast(str, None)) is False
 
 
 def test_validate():
