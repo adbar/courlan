@@ -4,11 +4,12 @@ Bundles functions needed to target text content and validate the input.
 
 import logging
 import re
-from urllib.parse import SplitResult, urlsplit
+from urllib.parse import SplitResult, parse_qsl, urlsplit
 
 from .hosts import _canonical_ip, _unicode_host
 from .hosts import _split_port as _split_hostport
-from .langcodes import langcodes_score
+from .langcodes import ISO_LANGS, langcodes_score
+from .settings import ALLOWED_PARAMS
 from .urlutils import _strip_trailing_dot
 
 LOGGER = logging.getLogger(__name__)
@@ -123,6 +124,23 @@ WHITELISTED_EXTENSIONS = {
 }
 # real top-level domains among them
 HOST_EXTENSIONS = WHITELISTED_EXTENSIONS - {".do", ".pl"}
+HOMEPAGE_EXTENSIONS = WHITELISTED_EXTENSIONS - {".txt", ".xml"}
+HOMEPAGE_EXCLUDED_PARAMS = ALLOWED_PARAMS | {
+    "author",
+    "cat",
+    "category",
+    "q",
+    "query",
+    "s",
+    "search",
+    "tag",
+}
+_HOMEPAGE_FILE_RE = re.compile(
+    r"^(?:default|home|homepage|index)(\.[a-z0-9]{2,5})?$", re.IGNORECASE
+)
+_LOCALE_SEGMENT_RE = re.compile(
+    r"^([a-z]{2})(?:[_-](?:[a-z]{2}|[a-z]{4}))?$", re.IGNORECASE
+)
 
 
 def basic_filter(url: str) -> bool:
@@ -295,3 +313,70 @@ def is_not_crawlable(url: str) -> bool:
     """Run tests to check if the URL may lead to deep web or pages
     generally not usable in a crawling context."""
     return bool(NOTCRAWLABLE.search(url))
+
+
+def is_homepage(url: str) -> bool:
+    """Determine if a given URL is possibly the homepage of a website.
+
+    Recognizes root paths (``/``), common root index/home filenames
+    (e.g. ``/index.php``, ``/default.aspx``, ``/home/``), and single
+    language/locale root prefixes (e.g. ``/en/``, ``/en-us/index.html``).
+    Non-content query parameters (such as tracking or arbitrary tokens like
+    ``/index.php?abc=d``) are tolerated, while content-identifying or search
+    query parameters (e.g. ``id``, ``p``, ``page``, ``q``, ``s``) and
+    hash-routed subpaths (e.g. ``/#/about``) return ``False``.
+    """
+    if not isinstance(url, str):
+        return False
+    stripped = url.strip()
+    if not stripped:
+        return False
+    try:
+        parsed = urlsplit(stripped)
+    except ValueError:
+        return False
+
+    if parsed.scheme and parsed.scheme.lower() not in PROTOCOLS:
+        return False
+    if parsed.scheme == "" and not parsed.netloc and not parsed.path.startswith("/"):
+        return False
+
+    # Hash-routed SPA subpaths (e.g. /#/about or /#!/post/1) are not homepages;
+    # plain document anchors (#top) and root hashes (#/, #!/) remain eligible.
+    if parsed.fragment:
+        frag = (
+            parsed.fragment[1:] if parsed.fragment.startswith("!") else parsed.fragment
+        )
+        if frag.startswith("/") and frag.strip("/"):
+            return False
+
+    if parsed.query and any(
+        key.lower() in HOMEPAGE_EXCLUDED_PARAMS
+        for key, _ in parse_qsl(parsed.query, keep_blank_values=True)
+    ):
+        return False
+
+    segments = [seg for seg in parsed.path.split("/") if seg]
+    if not segments:
+        return True
+
+    if len(segments) > 2:
+        return False
+
+    if len(segments) == 2:
+        locale_match = _LOCALE_SEGMENT_RE.match(segments[0])
+        if not locale_match or locale_match[1].lower() not in ISO_LANGS:
+            return False
+        target = segments[1]
+    else:
+        # Single segment: either a language/locale root (/en/, /en-us) or an index filename
+        locale_match = _LOCALE_SEGMENT_RE.match(segments[0])
+        if locale_match and locale_match[1].lower() in ISO_LANGS:
+            return True
+        target = segments[0]
+
+    file_match = _HOMEPAGE_FILE_RE.match(target)
+    if not file_match:
+        return False
+    ext = file_match[1]
+    return ext is None or ext.lower() in HOMEPAGE_EXTENSIONS
