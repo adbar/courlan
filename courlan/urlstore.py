@@ -31,6 +31,7 @@ from enum import Enum
 from itertools import islice
 from operator import itemgetter
 from threading import RLock
+from time import sleep
 from typing import Any
 from urllib.robotparser import RobotFileParser
 
@@ -654,6 +655,27 @@ class UrlStore:
                             break
             self._set_done()
             return urls
+
+    def get_download_urls_blocking(
+        self,
+        *,
+        time_limit: float = 10.0,
+        max_urls: int = 10000,
+        sleep_time: float = 1.0,
+    ) -> list[str]:
+        """Wait for downloadable URLs, or return an empty list when the store is done.
+
+        The domain cooldown and batch limit follow get_download_urls(). Poll every
+        sleep_time seconds without holding the store lock while waiting. max_urls
+        and sleep_time must be positive.
+        """
+        if max_urls <= 0 or sleep_time <= 0:
+            raise ValueError("max_urls and sleep_time must be positive")
+        while True:
+            urls = self.get_download_urls(time_limit=time_limit, max_urls=max_urls)
+            if urls or self.done:
+                return urls
+            sleep(sleep_time)
 
     def establish_download_schedule(
         self, max_urls: int = 100, time_limit: int = 10
