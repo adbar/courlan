@@ -644,7 +644,7 @@ class UrlStore:
                     continue
                 if (
                     not entry.timestamp
-                    or (datetime.now() - entry.timestamp).total_seconds() > time_limit
+                    or (datetime.now() - entry.timestamp).total_seconds() >= time_limit
                 ):
                     url = self._get_url(website)
                     if url is not None:

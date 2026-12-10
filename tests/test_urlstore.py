@@ -10,7 +10,7 @@ import sys
 import threading
 import uuid
 from collections import Counter, defaultdict, deque
-from datetime import datetime
+from datetime import datetime, timedelta
 from time import sleep
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
@@ -18,6 +18,7 @@ from urllib.robotparser import RobotFileParser
 import pytest
 
 import courlan
+import courlan.urlstore as module
 from courlan import UrlStore, check_url, load_store
 from courlan.urlstore import (
     _NEAR,
@@ -683,6 +684,66 @@ def test_urlstore_compressed_defaults():
     delay_store.add_urls(["http://x.com/a"])
     delay_store.store_rules("http://x.com", zero_rules)
     assert delay_store.get_crawl_delay("http://x.com") == 0
+
+
+@pytest.mark.parametrize("compressed", [False, True])
+@pytest.mark.parametrize("time_limit", [0, 10])
+def test_downloads_at_the_same_instant(monkeypatch, compressed, time_limit):
+    class FrozenClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 1, 1)
+
+    monkeypatch.setattr(module, "datetime", FrozenClock)
+    store = UrlStore(compressed=compressed)
+    store.add_urls(["https://example.org/first", "https://example.org/second"])
+
+    assert store.get_download_urls(time_limit=time_limit) == [
+        "https://example.org/first"
+    ]
+    if time_limit == 0:
+        assert store.get_download_urls(time_limit=time_limit) == [
+            "https://example.org/second"
+        ]
+        assert store.done
+    else:
+        assert store.get_download_urls(time_limit=time_limit) == []
+        assert not store.done
+
+
+@pytest.mark.parametrize("compressed", [False, True])
+def test_download_urls_respect_future_schedule(monkeypatch, compressed):
+    class ControlledClock(datetime):
+        current = datetime(2026, 1, 1)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current
+
+    monkeypatch.setattr(module, "datetime", ControlledClock)
+    store = UrlStore(compressed=compressed)
+    store.add_urls(
+        [
+            "https://example.org/first",
+            "https://example.org/second",
+            "https://example.org/third",
+        ]
+    )
+
+    assert store.establish_download_schedule(max_urls=2, time_limit=10) == [
+        (0.0, "https://example.org/first"),
+        (10.0, "https://example.org/second"),
+    ]
+    assert store.get_download_urls(time_limit=0) == []
+    assert not store.done
+
+    ControlledClock.current += timedelta(seconds=9)
+    assert store.get_download_urls(time_limit=0) == []
+    assert not store.done
+
+    ControlledClock.current += timedelta(seconds=1)
+    assert store.get_download_urls(time_limit=0) == ["https://example.org/third"]
+    assert store.done
 
 
 def test_schedule_timing():
