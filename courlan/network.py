@@ -53,10 +53,11 @@ HEAD_RETRY = RETRY_STRATEGY.new(
 
 
 # Test redirects
-def redirection_test(url: str) -> str:
+def redirection_test(url: str, *, user_agent: str | None = None) -> str:
     """Test final URL to handle redirects
     Args:
         url: url to check
+        user_agent: User-Agent for this call and redirects; None uses the pool default
 
     Returns:
         The final URL seen.
@@ -65,11 +66,16 @@ def redirection_test(url: str) -> str:
         ValueError: if the URL cannot be reached or returns an unacceptable status.
     """
     ascii_url = get_ascii_url(url)
+    headers = {"User-Agent": user_agent} if user_agent is not None else None
     try:
-        response = HTTP_POOL.request("HEAD", ascii_url, retries=HEAD_RETRY)
+        response = HTTP_POOL.request(
+            "HEAD", ascii_url, retries=HEAD_RETRY, headers=headers
+        )
         if response.status in HEAD_FALLBACK_CODES:
             # headers only, the connection is closed before the body is read
-            response = HTTP_POOL.request("GET", ascii_url, preload_content=False)
+            response = HTTP_POOL.request(
+                "GET", ascii_url, preload_content=False, headers=headers
+            )
             response.close()
     except Exception as err:
         LOGGER.warning("cannot reach URL: %s %s", url, err)
