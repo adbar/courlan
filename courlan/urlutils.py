@@ -191,7 +191,7 @@ def is_known_link(link: str, known_links: Collection[str]) -> bool:
     # exact link and trailing slash variant
     if link in known_links or _slash_variant(link) in known_links:
         return True
-    if not link.startswith("http"):
+    if not link.startswith(("http:", "https:")):
         return False
     # the same with the other protocol
     swapped = _swap_scheme(link)
