@@ -111,12 +111,24 @@ class State(Enum):
 class DomainEntry:
     "Class to record host-related information and URL paths."
 
-    __slots__ = ("count", "cursor", "rules", "state", "timestamp", "total", "tuples")
+    __slots__ = (
+        "count",
+        "cursor",
+        "errors",
+        "last_status",
+        "rules",
+        "state",
+        "timestamp",
+        "total",
+        "tuples",
+    )
 
     def __init__(self, state: State = State.OPEN) -> None:
         self.count: int = 0
         # all URLs before the cursor are visited
         self.cursor: int = 0
+        self.errors: int = 0
+        self.last_status: int | None = None
         self.rules: bytes | RobotFileParser | None = None
         self.state: State = state
         self.timestamp: datetime | None = None
@@ -148,6 +160,19 @@ PathIndex = dict[str, UrlPathTuple]
 
 # positions checked by index before _first_unvisited walks the deque
 _NEAR = 64
+# cap exponential 4xx backoff multiplier at 2**4 = 16x
+_MAX_BACKOFF_SHIFT = 4
+
+
+def _backoff_limit(entry: DomainEntry, time_limit: float) -> float:
+    "Return the effective cooldown for a domain, increasing exponentially on 4xx responses."
+    if (
+        time_limit > 0
+        and entry.last_status is not None
+        and 400 <= entry.last_status < 500
+    ):
+        return time_limit * (1 << min(max(entry.errors, 1), _MAX_BACKOFF_SHIFT))
+    return time_limit
 
 
 def _host_key(domain: str) -> str:
@@ -403,6 +428,12 @@ class UrlStore:
             tgt.rules = src.rules
         if src.timestamp and (not tgt.timestamp or src.timestamp > tgt.timestamp):
             tgt.timestamp = src.timestamp
+            if src.last_status is not None:
+                tgt.last_status = src.last_status
+                tgt.errors = src.errors
+        elif tgt.last_status is None and src.last_status is not None:
+            tgt.last_status = src.last_status
+            tgt.errors = src.errors
         self._update(tgt, urls)
 
     def _merge_twin(self, domain: str) -> str:
@@ -643,9 +674,11 @@ class UrlStore:
                 entry = self.urldict.get(website)
                 if entry is None or entry.state != State.OPEN:
                     continue
+                effective_limit = _backoff_limit(entry, time_limit)
                 if (
                     not entry.timestamp
-                    or (datetime.now() - entry.timestamp).total_seconds() >= time_limit
+                    or (datetime.now() - entry.timestamp).total_seconds()
+                    >= effective_limit
                 ):
                     url = self._get_url(website)
                     if url is not None:
@@ -719,22 +752,23 @@ class UrlStore:
                     self._offset = position + 1
                 # determine timestamps
                 now = datetime.now()
+                effective_limit = _backoff_limit(entry, time_limit)
                 original_timestamp = entry.timestamp
                 if (
                     not original_timestamp
-                    or (now - original_timestamp).total_seconds() > time_limit
+                    or (now - original_timestamp).total_seconds() > effective_limit
                 ):
                     schedule_secs = 0.0
                 else:
-                    schedule_secs = time_limit - round(
+                    schedule_secs = effective_limit - round(
                         (now - original_timestamp).total_seconds(), 2
                     )
                 for urlpath in urlpaths:
                     targets.append((schedule_secs, domain + urlpath))
-                    schedule_secs += time_limit
+                    schedule_secs += effective_limit
                 # store new info, offset of the last addition
                 entry.count += len(urlpaths)
-                entry.timestamp = now + timedelta(0, schedule_secs - time_limit)
+                entry.timestamp = now + timedelta(0, schedule_secs - effective_limit)
                 self._update(entry, urls)
             # sort by first tuple element (time in secs)
             self._set_done()
@@ -774,6 +808,32 @@ class UrlStore:
             return default
         delay = rules.crawl_delay("*")
         return float(delay) if delay is not None else default
+
+    def store_response_code(self, website: str, status_code: int) -> None:
+        "Store the last HTTP response status code for a given website."
+        with self._lock:
+            key = _host_key(website)
+            stored = self._find(key)
+            website = key if stored is None else self._merge_twin(key)
+            if website not in self.urldict:
+                # status alone leaves nothing to visit
+                self.urldict[website] = DomainEntry(state=State.ALL_VISITED)
+            entry = self.urldict[website]
+            if entry.state is State.BUSTED:
+                return
+            entry.last_status = status_code
+            if 400 <= status_code < 500:
+                entry.errors += 1
+            else:
+                entry.errors = 0
+
+    def get_response_code(self, website: str) -> int | None:
+        "Return the last stored HTTP response status code for the given website."
+        with self._lock:
+            key = self._find(_host_key(website))
+            if key is None:
+                return None
+            return self.urldict[key].last_status
 
     # GENERAL INFO
 

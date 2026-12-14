@@ -1509,3 +1509,170 @@ def test_wait_does_not_hold_the_store_lock(monkeypatch):
 def test_blocking_read_rejects_nonpositive_polling_parameters(parameter, value):
     with pytest.raises(ValueError, match="must be positive"):
         UrlStore().get_download_urls_blocking(**{parameter: value})
+
+
+def test_response_code_storage_and_twins():
+    "Test storing and retrieving response codes with host normalization and twins."
+    store = UrlStore()
+    assert store.get_response_code("https://unknown.org") is None
+    assert not store.urldict
+
+    # storing status on an unknown domain creates an ALL_VISITED entry
+    store.store_response_code("https://OnlyStatus.org/path", 429)
+    assert store.get_response_code("http://onlystatus.org") == 429
+    assert store.unvisited_websites_number() == 0
+    assert store.urldict["https://onlystatus.org"].errors == 1
+
+    # status persists when URLs are added later
+    store.add_urls(["https://onlystatus.org/a"])
+    assert store.get_response_code("https://onlystatus.org") == 429
+    assert store.unvisited_websites_number() == 1
+
+    # http/https twins stay canonicalized (upgrades http -> https and keeps https canonical)
+    store.add_urls(["http://twin.org/1"])
+    store.store_response_code("https://twin.org", 404)
+    assert "http://twin.org" not in store.urldict
+    assert "https://twin.org" in store.urldict
+    assert store.get_response_code("http://twin.org") == 404
+    assert store.get_response_code("https://twin.org") == 404
+    store.store_response_code("http://twin.org", 429)
+    assert "http://twin.org" not in store.urldict
+    assert store.get_response_code("https://twin.org") == 429
+
+    # merging legacy twins preserves the newer status and error streak
+    legacy = UrlStore()
+    legacy.add_urls(["http://merge.org/a"])
+    legacy.store_response_code("http://merge.org", 429)
+    legacy.urldict["http://merge.org"].timestamp = datetime(2026, 1, 2)
+    https_entry = DomainEntry()
+    https_entry.timestamp = datetime(2026, 1, 1)
+    legacy.urldict["https://merge.org"] = https_entry
+    legacy.store_response_code("http://merge.org", 403)
+    assert list(legacy.urldict) == ["https://merge.org"]
+    assert legacy.get_response_code("https://merge.org") == 403
+    assert legacy.urldict["https://merge.org"].errors == 2
+
+    # discarded domains ignore response code updates
+    store.discard(["https://onlystatus.org"])
+    store.store_response_code("https://onlystatus.org", 500)
+    assert store.get_response_code("https://onlystatus.org") is None
+
+
+def test_response_code_backoff_in_get_download_urls(monkeypatch):
+    "4xx responses apply exponential backoff up to 16x; 2xx and 5xx reset it."
+
+    class Clock(datetime):
+        current = datetime(2026, 1, 1)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current
+
+    monkeypatch.setattr(module, "datetime", Clock)
+    store = UrlStore()
+    store.add_urls([f"https://example.org/{i}" for i in range(15)])
+
+    # initial draw starts cooldown
+    assert store.get_download_urls(time_limit=10) == ["https://example.org/0"]
+    store.store_response_code("https://example.org", 429)
+
+    # 1x (10s) and 1.5x (15s) are still blocked under 2x (20s) backoff
+    Clock.current += timedelta(seconds=15)
+    assert store.get_download_urls(time_limit=10) == []
+    Clock.current += timedelta(seconds=5)
+    assert store.get_download_urls(time_limit=10) == ["https://example.org/1"]
+
+    # consecutive 4xx scale 4x -> 8x -> 16x and cap at 16x (160s)
+    for code, mult in [(403, 4), (429, 8), (404, 16), (429, 16), (429, 16)]:
+        store.store_response_code("https://example.org", code)
+        wait = 10 * mult
+        Clock.current += timedelta(seconds=wait - 1)
+        assert store.get_download_urls(time_limit=10) == []
+        Clock.current += timedelta(seconds=1)
+        assert len(store.get_download_urls(time_limit=10)) == 1
+
+    # 200 resets error count and restores 1x cooldown
+    store.store_response_code("https://example.org", 200)
+    assert store.urldict["https://example.org"].errors == 0
+    Clock.current += timedelta(seconds=10)
+    assert len(store.get_download_urls(time_limit=10)) == 1
+
+    # 5xx resets error count and does not trigger 4xx backoff
+    store.store_response_code("https://example.org", 429)
+    assert store.urldict["https://example.org"].errors == 1
+    store.store_response_code("https://example.org", 503)
+    assert store.urldict["https://example.org"].errors == 0
+    Clock.current += timedelta(seconds=10)
+    assert len(store.get_download_urls(time_limit=10)) == 1
+
+    # time_limit=0 still bypasses cooldown even with active 4xx
+    store.store_response_code("https://example.org", 429)
+    assert len(store.get_download_urls(time_limit=0)) == 1
+
+
+def test_response_code_backoff_in_schedule_and_blocking(monkeypatch):
+    "establish_download_schedule and get_download_urls_blocking honor 4xx backoff."
+
+    class Clock(datetime):
+        current = datetime(2026, 1, 1)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current
+
+    waits = []
+
+    def advance(seconds):
+        waits.append(seconds)
+        Clock.current += timedelta(seconds=seconds)
+
+    monkeypatch.setattr(module, "datetime", Clock)
+    monkeypatch.setattr(module, "sleep", advance, raising=False)
+
+    store = UrlStore()
+    store.add_urls([f"https://example.org/{i}" for i in range(6)])
+    store.store_response_code("https://example.org", 429)
+    first_batch = store.establish_download_schedule(max_urls=2, time_limit=10)
+    assert first_batch == [
+        (0.0, "https://example.org/0"),
+        (20.0, "https://example.org/1"),
+    ]
+
+    # second call 5s later with another 4xx (4x -> 40s effective limit)
+    Clock.current += timedelta(seconds=5)
+    store.store_response_code("https://example.org", 403)
+    # original_timestamp was 0s + 20s -> 15s ahead -> elapsed is -15s -> remaining 55s
+    second_batch = store.establish_download_schedule(max_urls=2, time_limit=10)
+    assert second_batch == [
+        (55.0, "https://example.org/2"),
+        (95.0, "https://example.org/3"),
+    ]
+
+    # blocking read waits for 2x cooldown (20s)
+    blocking = UrlStore()
+    blocking.add_urls(["https://slow.org/0", "https://slow.org/1"])
+    assert blocking.get_download_urls(time_limit=10) == ["https://slow.org/0"]
+    blocking.store_response_code("https://slow.org", 429)
+    assert blocking.get_download_urls_blocking(time_limit=10, sleep_time=5) == [
+        "https://slow.org/1"
+    ]
+    assert waits == [5, 5, 5, 5]
+
+
+def test_response_code_pickle_compatibility():
+    "Legacy DomainEntry pickles without status slots load cleanly; new state round-trips."
+    legacy = DomainEntry()
+    del legacy.errors
+    del legacy.last_status
+    restored_entry = pickle.loads(pickle.dumps(legacy))
+    assert restored_entry.errors == 0
+    assert restored_entry.last_status is None
+
+    store = UrlStore()
+    store.add_urls(["https://example.org/a", "https://example.org/b"])
+    store.store_response_code("https://example.org", 429)
+    store.store_response_code("https://example.org", 403)
+    restored = pickle.loads(pickle.dumps(store))
+    assert restored.get_response_code("https://example.org") == 403
+    assert restored.urldict["https://example.org"].errors == 2
+    assert module._backoff_limit(restored.urldict["https://example.org"], 10.0) == 40.0
