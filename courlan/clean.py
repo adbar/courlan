@@ -52,8 +52,11 @@ TRACKERS_RE = re.compile(
     r"^(?:dc|fbc|gc|twc|yc|ysc)lid|"
     r"^(?:click|gbra|msclk|igsh|partner|wbra)id|"
     r"^(?:ads?|mc|ga|gs|itm|mkt|ml|mtm|oly|pk|utm|vero)_|"
-    r"(?:\b|_)(?:aff|affi|affiliate|campaign|cl?id|eid|ga|gl|"
-    r"kwd|keyword|medium|ref|referr?er|session|source|uid|xtor)"
+    r"(?:\b|_)(?:aff|affi|affiliate|campaign|eid|kwd|medium|referr?er|session|uid|xtor|"
+    # the names below also start common words, e.g. "game", "refresh" or "sources"
+    r"(?:cl?id|ga(?:[acd]|cd|cl?id|id)?|gl(?:id|m)?)(?![a-z])|"
+    r"(?:keyword|source)(?!s\b)|"
+    r"ref(?!er(?:ee|en)|ill|in[ae]|lect|orm|resh|u[gn]|urb))"
 )
 
 

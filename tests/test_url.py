@@ -1098,6 +1098,80 @@ def test_clean_query_blank_params_by_name():
 
 
 @pytest.mark.parametrize(
+    "name",
+    [
+        "cidade",
+        "gallery",
+        "game",
+        "game_id",
+        "gameId",
+        "Game",
+        "top_gallery",
+        "data-sources",
+        "gate",
+        "global",
+        "glossary",
+        "keywords",
+        "keywords%5B%5D",
+        "referee",
+        "reference",
+        "refine",
+        "refresh",
+        "refund",
+        "sources",
+    ],
+)
+def test_params_starting_like_trackers(name):
+    "Common words are kept although they start like a tracker."
+    query = f"{name}=1"
+    assert clean_query(query, strict=False) == query
+    assert clean_query(query, strict=True) == ""
+    url = f"https://example.org/a#{name}=1"
+    assert normalize_url(url) == url
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "_ga",
+        "_gac",
+        "_gl",
+        "affid",
+        "afftrack",
+        "campaignid",
+        "cid",
+        "cid2",
+        "gad",
+        "gad_campaignid",
+        "gad_source",
+        "glid",
+        "glm_content",
+        "keyword",
+        "ref",
+        "ref-src",
+        "ref_src",
+        "refcode",
+        "referral_code",
+        "Referrer",
+        "referrer_id",
+        "refid",
+        "reflink",
+        "refsrc",
+        "refurl",
+        "sessionid",
+        "sourceId",
+        "source_id",
+        "sourcetype",
+        "utm_keywords",
+    ],
+)
+def test_tracker_params(name):
+    "Trackers are stripped, also with a suffix."
+    assert clean_query(f"{name}=1&id=3", strict=False) == "id=3"
+    assert normalize_url(f"https://example.org/a#{name}=1") == "https://example.org/a"
+
+
+@pytest.mark.parametrize(
     "query,language,expected",
     [
         # no value, nothing to check
