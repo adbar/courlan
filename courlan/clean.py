@@ -181,7 +181,7 @@ def decode_punycode(string: str) -> str:
 def normalize_part(url_part: str) -> str:
     """Normalize URLs parts (specifically path and fragment) while
     accounting for certain characters."""
-    return quote(url_part, safe="/%!=:,-")
+    return quote(url_part, safe="/%!=:,-+")
 
 
 def normalize_fragment(fragment: str, language: str | None = None) -> str:
@@ -191,7 +191,7 @@ def normalize_fragment(fragment: str, language: str | None = None) -> str:
             fragment = clean_query(fragment, False, language)
             # params keep their separators, as on a second pass
             if "=" in fragment:
-                return quote(fragment, safe="/%!=:,-&")
+                return quote(fragment, safe="/%!=:,-&+")
         # keys only, as in clean_query
         elif TRACKERS_RE.search(fragment.partition("=")[0].lower()):
             fragment = ""
