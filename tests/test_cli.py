@@ -415,6 +415,24 @@ def test_cli_output_form(tmp_path):
     assert sorted(outputfile.read_text().splitlines()) == sorted(expected)
 
 
+def test_cli_discard_preserves_rejected_line_content(tmp_path):
+    """Rejected rows keep surrounding whitespace and undecodable bytes."""
+    inputfile = tmp_path / "input.txt"
+    valid = b" \thttps://Example.org/article?utm_source=x\t "
+    rejected = [b" \tnot a URL\t ", b"\thttps://example.org/caf\xe9 \t"]
+    inputfile.write_bytes(b"\r\n".join([valid, b" \t ", *rejected]))
+    outputfile = tmp_path / "output.txt"
+    discardfile = tmp_path / "discarded.txt"
+    args = ["-i", str(inputfile), "-o", str(outputfile)]
+
+    cli.process_args(cli.parse_args([*args, "-d", str(discardfile), "-p", "1"]))
+    assert outputfile.read_bytes().splitlines() == [b"https://example.org/article"]
+    assert discardfile.read_bytes().splitlines() == rejected
+
+    cli.process_args(cli.parse_args([*args, "--sample", "10"]))
+    assert outputfile.read_bytes().splitlines() == [b"https://example.org/article"]
+
+
 def test_cli_no_discardfile(tmp_path):
     """invalid URLs are dropped silently when no discard file is given"""
     inputfile = tmp_path / "input.txt"
