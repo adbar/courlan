@@ -12,6 +12,7 @@ from .hosts import (
     _ascii_host,
     _canonical_ip,
     _compared_host,
+    _map_host,
     _split_port,
     get_registrable_domain,
 )
@@ -49,7 +50,8 @@ def get_tldinfo(url: str) -> tuple[str | None, str | None]:
     parsed = _parse(url)  # never raises: malformed netlocs degrade to empty parts
     host = parsed.hostname
     if host:
-        host = _strip_trailing_dot(host)  # FQDN form would defeat the IP gate below
+        # FQDN form would defeat the IP gate below
+        host = _strip_trailing_dot(_map_host(host))
     # IP literals are returned in canonical form; gates avoid the exception
     # cost of ip_address() on the common non-IP case
     if host and (":" in host or host[-1].isdigit()) and (ip := _canonical_ip(host)):
