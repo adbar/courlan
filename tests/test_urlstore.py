@@ -1137,6 +1137,16 @@ def test_store_readers_normalize():
     assert not lang_store.urldict
 
 
+def test_store_params_starting_like_trackers():
+    "Pages which only differ by such a param are stored separately."
+    urls = ["https://a.org/view?game=chess", "https://a.org/view?game=go"]
+    store = UrlStore()
+    store.add_urls(urls[:1], visited=True)
+    assert not store.has_been_visited(urls[1])
+    store.add_urls(urls[1:])
+    assert sorted(store.dump_urls()) == urls
+
+
 def test_store_no_phantom_entries():
     "Reads and empty draws create no entry and keep a discarded domain discarded."
     store = UrlStore()
