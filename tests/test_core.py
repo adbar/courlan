@@ -711,6 +711,21 @@ def test_extraction_entities_no_filter():
     ) == ["https://test.com/p?type=news&a=1"]
 
 
+def test_extraction_relative_http_prefix():
+    "Relative paths can start with http or https without being scheme variants."
+    html = '<a href="http-client.html">a</a><a href="https-client.html">b</a>'
+    page = "https://example.org/docs/index.html"
+    assert extract_links(html, page) == [
+        "https://example.org/docs/http-client.html",
+        "https://example.org/docs/https-client.html",
+    ]
+    # With no base, keep both relative paths rather than swapping their prefixes.
+    assert extract_links(html, no_filter=True) == [
+        "http-client.html",
+        "https-client.html",
+    ]
+
+
 def test_extraction_unresolvable(caplog):
     """links failing to resolve are dropped and logged, even without filters"""
     pagecontent = '<html><a href="/a">x</a><a href="https://ok.org/z">z</a></html>'

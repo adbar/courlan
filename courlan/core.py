@@ -299,7 +299,7 @@ def extract_links(
     # filter candidates
     for link in candidates:
         # repair using base
-        if not link.startswith("http"):
+        if not link.startswith(("http:", "https:")):
             try:
                 link = fix_relative_urls(url, link)
             except ValueError:
