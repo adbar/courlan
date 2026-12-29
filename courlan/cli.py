@@ -134,7 +134,7 @@ def _cli_check_urls(
             results.append((False, url))
             continue
         result = check_url(
-            url,
+            url.strip(),
             strict=strict,
             with_redirects=with_redirects,
             language=language,
@@ -162,8 +162,8 @@ def _is_utf8(line: str) -> bool:
 
 
 def _batch_lines(inputfh: Iterable[str], size: int) -> Iterator[list[str]]:
-    "Read the non-empty input lines in batches."
-    lines = filter(None, map(str.strip, inputfh))
+    "Read non-empty rows in batches without changing their content."
+    lines = (line.rstrip("\r\n") for line in inputfh if line.strip())
     while batch := list(islice(lines, size)):
         yield batch
 
@@ -184,7 +184,7 @@ def _cli_sample(args: argparse.Namespace) -> None:
     )
     with _open(args.inputfile) as inputfh:
         for batch in _batch_lines(inputfh, 10**5):
-            urls = list(filter(_is_utf8, batch))
+            urls = list(filter(_is_utf8, map(str.strip, batch)))
             if len(urls) < len(batch):
                 LOGGER.debug(
                     "skipped %s lines with invalid UTF-8", len(batch) - len(urls)
