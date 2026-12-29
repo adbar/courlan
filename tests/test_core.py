@@ -1033,3 +1033,25 @@ def test_check_url_host_forms():
     # the strict blacklist applies to the label and to the domain
     assert check_url("https://www.facebook.com/x", strict=True) is None
     assert check_url("https://www.facebook.com/x") is not None
+
+
+@pytest.mark.parametrize(
+    "base,expected",
+    [
+        ('<base href="https://test.com/docs/">', "https://test.com/docs/page"),
+        ('<BASE HREF="/docs/">', "https://test.com/docs/page"),
+        ("<base href=../docs/>", "https://test.com/docs/page"),
+        ('<base href="//cdn.test.com/">', "https://cdn.test.com/page"),
+        # the first base element with a href counts
+        ('<base target="_blank"><base href="/a/">', "https://test.com/a/page"),
+        ('<base href="/a/"><base href="/b/">', "https://test.com/a/page"),
+        # no usable base: resolved against the page URL
+        ('<base target="_blank">', "https://test.com/blog/page"),
+        ('<base data-href="/docs/">', "https://test.com/blog/page"),
+        ('<base href="data:text/html,x">', "https://test.com/blog/page"),
+    ],
+)
+def test_extraction_base_element(base, expected):
+    "Relative links are resolved against the <base href> of the document."
+    html = f'<head>{base}</head><body><a href="page">x</a></body>'
+    assert extract_links(html, "https://test.com/blog/post") == [expected]

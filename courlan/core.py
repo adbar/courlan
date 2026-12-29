@@ -44,6 +44,7 @@ LOGGER = logging.getLogger(__name__)
 MAX_RAW_LENGTH = 2000
 
 FIND_LINKS_REGEX = re.compile(r"<a\s+[^<>]+?>", re.I)
+BASE_REGEX = re.compile(r"<base\s+[^<>]+?>", re.I)
 # attributes, also glued after a quote, not data-href, :href or inside a value
 HREFLANG_REGEX = re.compile(r"""(?<=[\s"'])hreflang\s*=\s*["']?([a-z-]+)""", re.I)
 # quoted values keep their spaces and end at any quote, as script-built
@@ -218,6 +219,20 @@ def _check_url(
     return url, domain
 
 
+def _get_link_base(pagecontent: str, url: str) -> str:
+    """Return the URL to resolve relative links against: the first <base href>
+    of the document if it gives an HTTP(S) URL, as in browsers, else the page URL"""
+    for tag in BASE_REGEX.finditer(pagecontent):
+        if match := LINK_REGEX.search(tag[0]):
+            href = decode_entities(match[match.lastindex]).strip()  # type: ignore[index]
+            try:
+                base = fix_relative_urls(url, href.replace(" ", "%20"))
+            except ValueError:
+                return url
+            return base if base.startswith(("http:", "https:")) else url
+    return url
+
+
 def extract_links(
     pagecontent: str,
     url: str | None = None,
@@ -296,12 +311,14 @@ def extract_links(
             # inner spaces are encoded as browsers do, scrub_url would join them
             candidates[decode_entities(href).strip().replace(" ", "%20")] = None
 
+    link_base = _get_link_base(pagecontent, url)
+
     # filter candidates
     for link in candidates:
         # repair using base
         if not link.startswith(("http:", "https:")):
             try:
-                link = fix_relative_urls(url, link)
+                link = fix_relative_urls(link_base, link)
             except ValueError:
                 LOGGER.debug("unresolvable link: %s", link)
                 continue
