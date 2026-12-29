@@ -981,6 +981,12 @@ def test_urlutils():
     )
     assert get_host_and_path("https://example.org/") == ("https://example.org", "/")
     assert get_host_and_path("https://example.org") == ("https://example.org", "/")
+    # a query or fragment right after the host still belongs to the root
+    assert get_host_and_path("https://example.org?a=1") == (
+        "https://example.org",
+        "/?a=1",
+    )
+    assert get_host_and_path("https://example.org#a") == ("https://example.org", "/#a")
     # query keys that are HTML entity names used to be turned into characters
     assert get_host_and_path("https://example.org/a?b=1&param=2") == (
         "https://example.org",
