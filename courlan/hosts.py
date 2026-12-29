@@ -5,6 +5,7 @@ punycode encoding and decoding, public-suffix data and eTLD+1 extraction.
 
 import ipaddress
 import re
+import unicodedata
 from functools import lru_cache
 
 from ._psl_data import EXCEPTIONS, MULTI_PART_SUFFIXES, WILDCARD_BASES
@@ -38,6 +39,37 @@ def _split_port(hostport: str) -> tuple[str, str, str]:
     return host, sep, port
 
 
+# mapped to nothing by UTS 46: soft hyphen, zero width characters, variation selectors
+_IGNORED_CHARS = re.compile(
+    "[\u00ad\u034f\u180b-\u180d\u200b\u2060\ufe00-\ufe0f\ufeff\U000e0100-\U000e01ef]"
+)
+_DOTS = re.compile("[.\u3002\uff0e\uff61]")
+_SYMBOL = re.compile(r"[^\w\x80-\U0010ffff-]|\u3002")
+
+
+def _map_host(host: str) -> str:
+    """Lowercase a host and give its equivalent spellings one form, as in UTS 46:
+    composed accents, regular width, ASCII dots. IDNA2008 deviations are kept."""
+    # a colon means IPv6 or a malformed netloc, a fullwidth port is not a port
+    if host.isascii() or ":" in host:
+        return host.lower()
+    # not a valid host, see validate_url()
+    if _has_mapped_symbol(host):
+        return host.lower()
+    mapped = unicodedata.normalize("NFKC", _IGNORED_CHARS.sub("", host))
+    mapped = mapped.lower().replace("\u3002", ".")
+    # other forms of sigma do not stand for a final one
+    return mapped if "ς" in host.lower() else mapped.replace("ς", "σ")
+
+
+def _has_mapped_symbol(host: str) -> bool:
+    "Tell if Unicode characters stand for ASCII symbols, spaces or extra dots."
+    return not host.isascii() and any(
+        _SYMBOL.search(unicodedata.normalize("NFKC", label))
+        for label in _DOTS.split(host)
+    )
+
+
 def _ascii_label(label: str) -> str:
     "Punycode a non-ASCII label, IDNA2008 deviations included."
     if label.isascii():
@@ -58,13 +90,14 @@ def _unicode_label(label: str) -> str:
     # the raw codec does not validate: "xn--a" gives "\x80", "xn----" gives "-",
     # "xn--wca" gives "Ü", whose lowercased host re-encodes to another label
     # an ASCII result never re-encodes to an xn-- label
-    if decoded.isprintable() and _ascii_label(decoded.lower()) == label:
+    if decoded.isprintable() and _ascii_label(_map_host(decoded)) == label:
         return decoded
     return label
 
 
 def _unicode_host(host: str) -> str:
-    "Decode the punycode labels of a lowercased host, for host comparisons."
+    "Map a host and decode its punycode labels, for host comparisons."
+    host = _map_host(host)
     if "xn--" not in host:
         return host
     return ".".join(_unicode_label(label) for label in host.split("."))
@@ -79,7 +112,7 @@ def _ascii_host(host: str) -> str:
     "Punycode the non-ASCII labels of a host."
     if host.isascii():
         return host
-    return ".".join(_ascii_label(label) for label in host.lower().split("."))
+    return ".".join(_ascii_label(label) for label in _map_host(host).split("."))
 
 
 # IPv4 candidate per WHATWG: ASCII decimal/octal digits, or 0x/0X plus hex digits

@@ -1105,6 +1105,15 @@ def test_store_key_forms():
     assert twins.find_unvisited_urls("http://example.org") == ["https://example.org/b"]
 
 
+def test_store_host_spellings():
+    "Composed and decomposed forms of a host share one entry."
+    store = UrlStore()
+    store.add_urls(["https://münchen.de/a"], visited=True)
+    assert store.has_been_visited("https://mu\u0308nchen.de/a")
+    store.add_urls(["https://mu\u0308nchen.de/a", "https://mu\u0308nchen.de/b"])
+    assert store.dump_urls() == ["https://münchen.de/a", "https://münchen.de/b"]
+
+
 def test_store_readers_normalize():
     "Readers apply the normalization of add_urls, malformed URLs are unknown."
     inputs = [

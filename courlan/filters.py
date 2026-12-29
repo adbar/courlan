@@ -7,7 +7,7 @@ import re
 import warnings
 from urllib.parse import SplitResult, urlsplit
 
-from .hosts import _canonical_ip, _unicode_host
+from .hosts import _canonical_ip, _has_mapped_symbol, _unicode_host
 from .hosts import _split_port as _split_hostport
 from .langcodes import langcodes_score
 from .urlutils import _strip_trailing_dot
@@ -275,8 +275,9 @@ def validate_url(url: str | None) -> tuple[bool, SplitResult | None]:
         # "exa mple.org" is not "example.org", "%" leaves templates and garbage
         or " " in netloc
         or "%" in hostport
+        or _has_mapped_symbol(host)
         # reject dotless/colonless hosts (e.g. "1234", "localhost")
-        or ("." not in hostport and ":" not in hostport)
+        or ("." not in host and ":" not in hostport)
     ):
         return False, None
 

@@ -46,6 +46,7 @@ from courlan.urlutils import (
     _strip_trailing_dot,
     decode_entities,
     get_tldinfo,
+    is_external,
     is_known_link,
 )
 
@@ -94,6 +95,55 @@ def test_ascii_url_fetchable(monkeypatch):
             urllib3.util.parse_url(url)
         assert str(urllib3.util.parse_url(get_ascii_url(url)).host).startswith("xn--")
         assert check_url(get_ascii_url(url)) == check_url(url)
+
+
+@pytest.mark.parametrize(
+    "variant, host, ascii_host",
+    [
+        # decomposed accents, as in text copied from macOS file names
+        ("mu\u0308nchen.de", "münchen.de", "xn--mnchen-3ya.de"),
+        ("カ\u3099イト\u3099.jp", "ガイド.jp", "xn--eckp2g.jp"),
+        # fullwidth and halfwidth forms, ideographic full stops
+        ("\uff45xample.org", "example.org", "example.org"),
+        ("ｶ\uff9eｲﾄ\uff9e.jp", "ガイド.jp", "xn--eckp2g.jp"),
+        ("例え\u3002jp", "例え.jp", "xn--r8jz45g.jp"),
+        # emoji variation selector and soft hyphen
+        ("i❤\ufe0f.ws", "i❤.ws", "xn--i-7iq.ws"),
+        ("ex\u00adample.org", "example.org", "example.org"),
+        # lunate sigma, not the final one
+        ("κόσμο\u03f2.gr", "κόσμοσ.gr", "xn--vxaejoc4c.gr"),
+        # the suffix list knows the composed form only
+        ("shop.a\u030alesund.no", "shop.ålesund.no", "shop.xn--lesund-hua.no"),
+    ],
+)
+def test_host_spellings(variant, host, ascii_host):
+    "Equivalent spellings of a host give one URL, and the host browsers fetch."
+    url, expected = f"https://{variant}/a", f"https://{host}/a"
+    assert is_valid_url(url)
+    assert normalize_url(url) == expected
+    assert check_url(url) == check_url(expected) == (expected, host)
+    assert extract_domain(url) == host
+    assert is_external(url, expected) is False
+    assert get_ascii_url(url) == f"https://{ascii_host}/a"
+
+
+def test_host_spellings_limits():
+    "The mapping does not make up valid hosts and ports, and leaves the path alone."
+    assert check_url("https://example.org:\uff18\uff10/a") is None
+    # characters standing for ASCII symbols: rejected, and not turned into them
+    for char in "\uff05\uff5c\ufe10\u321d\u2488\ufe12":
+        url = f"https://exa{char}mple.org/a"
+        assert not is_valid_url(url)
+        assert check_url(url) is None
+        assert normalize_url(url) == url
+        assert get_ascii_url(url).startswith("https://xn--")
+    # trailing dot of an absolute host name
+    assert normalize_url("https://例え.jp\u3002/a") == "https://例え.jp/a"
+    # a punycoded decomposed host is another host
+    for url in ("https://xn--munchen-gie.de", "https://\uff58n--munchen-gie\u3002de"):
+        assert normalize_url(url) == "https://xn--munchen-gie.de"
+        assert extract_domain(url) == "xn--munchen-gie.de"
+    assert normalize_url("https://a.org/u\u0308") == "https://a.org/u%CC%88"
 
 
 def _urlsplit_rejects(*urls: str) -> bool:

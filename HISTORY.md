@@ -3,7 +3,7 @@
 
 ## Unreleased
 
-- Breaking: new canonical forms, so old `UrlStore` keys of these URLs stop matching: path escapes in upper case, `@`, `+` and `;` written literally (`/@user`, `/+Name`), Wayback Machine URLs keep the `//` of the archived URL, fragments made of params keep their `&` separators (`#v=onepage&q=x`)
+- Breaking: new canonical forms, so old `UrlStore` keys of these URLs stop matching: path escapes in upper case, `@`, `+` and `;` written literally (`/@user`, `/+Name`), Wayback Machine URLs keep the `//` of the archived URL, fragments made of params keep their `&` separators (`#v=onepage&q=x`), equivalent Unicode spellings of a host give one form (`ｅxample.org` is `example.org`, decomposed accents are composed)
 - HTML entities are decoded in `extract_links()`, `scrub_url()`, `clean_url()`, `normalize_url()` and `UrlStore`, which fixes the 1.5.0 known issue
 - Share links give the embedded URL without the outer params, percent-encoded embedded hosts are decoded
 - `extract_links()`: `href` (also `xlink:href`), `rel` and `hreflang` are read as attributes and not inside other values, inner spaces are encoded, `nofollow` and `hreflang` match in any case

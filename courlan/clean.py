@@ -209,7 +209,7 @@ def normalize_netloc_parts(parsed_url: SplitResult) -> tuple[str, str, str]:
     if host[:1] == "[" and host[-1:] == "]" and (ip := _canonical_ip(host[1:-1])):
         host = f"[{ip}]"  # one form per IPv6 address
     else:
-        host = decode_punycode(_strip_trailing_dot(host))
+        host = _strip_trailing_dot(decode_punycode(host))
     scheme = parsed_url.scheme.lower()
     # strip only the scheme's default port
     if port and DEFAULT_PORTS.get(scheme) == int(port):
