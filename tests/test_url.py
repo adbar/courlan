@@ -1040,6 +1040,9 @@ def test_scrub_url_trailing_slash():
     assert scrub_url("http://example.org/path/") == "http://example.org/path/"
     # root URL (exactly 3 slashes) gets stripped
     assert scrub_url("http://example.org/") == "http://example.org"
+    # paths without a scheme can have 3 slashes too
+    assert scrub_url("example.org/path/sub/") == "example.org/path/sub/"
+    assert scrub_url("/path/sub/") == "/path/sub/"
 
 
 def test_clean_query_param_ordering():

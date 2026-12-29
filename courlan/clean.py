@@ -99,7 +99,7 @@ def scrub_url(url: str) -> str:
     if match:
         url = match[1]
     # trailing slashes in URLs without path, embedded URLs keep theirs
-    if url.count("/") == 3 and "?" not in url and "#" not in url:
+    if url.count("/") == 3 and "://" in url and "?" not in url and "#" not in url:
         url = url.rstrip("/")
 
     return url
