@@ -3,6 +3,7 @@
 
 ## Unreleased
 
+- `extract_links()` and `filter_links()`: relative links are resolved against the `<base href>` of the page, as browsers do
 - Breaking: new canonical forms, so old `UrlStore` keys of these URLs stop matching: path escapes in upper case, `@`, `+` and `;` written literally (`/@user`, `/+Name`), Wayback Machine URLs keep the `//` of the archived URL, fragments made of params keep their `&` separators (`#v=onepage&q=x`)
 - HTML entities are decoded in `extract_links()`, `scrub_url()`, `clean_url()`, `normalize_url()` and `UrlStore`, which fixes the 1.5.0 known issue
 - Share links give the embedded URL without the outer params, percent-encoded embedded hosts are decoded
