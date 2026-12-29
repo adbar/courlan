@@ -124,8 +124,8 @@ def get_host_and_path(url: str | SplitResult) -> tuple[str, str]:
     if not hostname:
         raise ValueError(f"incomplete URL: {url}")
     # "/" for the root/homepage
-    path = urlunsplit(("", "", parsed_url.path, parsed_url.query, parsed_url.fragment))
-    return hostname, path or "/"
+    path = parsed_url.path or "/"
+    return hostname, urlunsplit(("", "", path, parsed_url.query, parsed_url.fragment))
 
 
 def get_hostinfo(url: str) -> tuple[str | None, str]:
