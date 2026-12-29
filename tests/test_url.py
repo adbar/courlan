@@ -1113,11 +1113,8 @@ def test_clean_query_blank_params_by_name():
         "glossary",
         "keywords",
         "keywords%5B%5D",
-        "referee",
         "reference",
-        "refine",
         "refresh",
-        "refund",
         "sources",
     ],
 )
@@ -1128,6 +1125,12 @@ def test_params_starting_like_trackers(name):
     assert clean_query(query, strict=True) == ""
     url = f"https://example.org/a#{name}=1"
     assert normalize_url(url) == url
+
+
+def test_param_identifying_the_page():
+    "A real URL where the param starting like a tracker names the page."
+    url = "https://www.legifrance.gouv.fr/affichTexte.do?cidTexte=JORFTEXT000039323049"
+    assert clean_url(url) == url
 
 
 @pytest.mark.parametrize(

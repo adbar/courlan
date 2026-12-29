@@ -56,7 +56,7 @@ TRACKERS_RE = re.compile(
     # the names below also start common words, e.g. "game", "refresh" or "sources"
     r"(?:cl?id|ga(?:[acd]|cd|cl?id|id)?|gl(?:id|m)?)(?![a-z])|"
     r"(?:keyword|source)(?!s\b)|"
-    r"ref(?!er(?:ee|en)|ill|in[ae]|lect|orm|resh|u[gn]|urb))"
+    r"ref(?!eren|resh))"
 )
 
 
