@@ -1206,3 +1206,14 @@ def test_store_helpers():
         normalize_url("https://[2001:DB8:0:0::1]:0443/a") == "https://[2001:db8::1]/a"
     )
     assert normalize_url("https://u:p@ex.org:/a") == "https://u:p@ex.org/a"
+
+
+def test_fragment_plus():
+    "A plus in the fragment stays one, so that it can still stand for a space."
+    for url in ("http://test.org/#q=new+york", "http://test.org/#q=new+york&s=1"):
+        assert clean_url(url) == url
+    # a space is written as a plus, a literal plus stays escaped
+    assert (
+        clean_url("http://test.org/#q=new%20york&s=a%2Bb")
+        == "http://test.org/#q=new+york&s=a%2Bb"
+    )
