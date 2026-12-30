@@ -704,6 +704,27 @@ def test_extraction_attributes(anchor, expected):
         )
 
 
+@pytest.mark.parametrize(
+    "language, hreflang, kept",
+    [
+        ("fi", "fi", True),
+        ("fi", "fi-FI", True),
+        ("fi_FI", "FI", True),
+        ("fi", "x-default", True),
+        # other languages whose code starts the same way
+        ("fi", "fil", False),
+        ("fi", "fil-PH", False),
+        ("ha", "haw", False),
+        ("ko", "kok", False),
+    ],
+)
+def test_extraction_hreflang_subtag(language, hreflang, kept):
+    "The whole language part of hreflang is compared, not its first letters."
+    anchor = f'<a href="https://test.com/example" hreflang="{hreflang}">'
+    links = extract_links(anchor, "https://test.com", language=language)
+    assert links == (["https://test.com/example"] if kept else [])
+
+
 def test_extraction_entities_no_filter():
     "Entities are decoded without the filters too."
     assert extract_links(
