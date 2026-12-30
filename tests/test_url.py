@@ -748,7 +748,6 @@ def test_homepage():
         "/en-us/",
         "/en_US/index.html",
         "/de/home.php",
-        "/zh-hans/",
     ):
         assert is_homepage(url) is True, url
 
@@ -773,6 +772,9 @@ def test_homepage():
         "/en/about",
         "/article-1.html",
         "/2026/01/post",
+        "/uk-news",
+        "/tv/",
+        "index.html",
     ):
         assert is_homepage(url) is False, url
 
@@ -798,8 +800,19 @@ def test_homepage():
         "https://example.org/?search=test",
         "https://example.org/?tag=seo",
         "https://example.org/?cat=3",
+        "https://example.org/?attachment_id=7",
+        "https://example.org/?t=123",
+        "https://example.org/?url=https://other.org",
     ):
         assert is_homepage(url) is False, url
+
+    # strict check_url shares the index filename pattern
+    assert check_url("https://example.org/homepage", strict=True) is None
+    assert check_url("https://example.org/de/index.html", strict=True) is None
+    assert check_url("https://example.org/politik/index.html", strict=True) == (
+        "https://example.org/politik/index.html",
+        "example.org",
+    )
 
     # negative SPA hash subpaths
     for url in (

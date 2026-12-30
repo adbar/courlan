@@ -85,9 +85,10 @@ NOTCRAWLABLE = re.compile(
     r"/(javascript:|mailto:|tel\.?:|whatsapp:)",
     re.IGNORECASE,
 )
+_INDEX_NAMES = r"(?:default|home|homepage|index)"
 # |/(www\.)?(facebook\.com|google\.com|instagram\.com|twitter\.com)/
 INDEX_PAGE_FILTER = re.compile(
-    r".{0,5}/(default|home|index)(\.[a-z]{3,5})?/?$", re.IGNORECASE
+    rf".{{0,5}}/{_INDEX_NAMES}(\.[a-z]{{3,5}})?/?$", re.IGNORECASE
 )
 
 # document types
@@ -123,6 +124,7 @@ WHITELISTED_EXTENSIONS = {
 HOST_EXTENSIONS = WHITELISTED_EXTENSIONS - {".do", ".pl"}
 HOMEPAGE_EXTENSIONS = WHITELISTED_EXTENSIONS - {".txt", ".xml"}
 HOMEPAGE_EXCLUDED_PARAMS = ALLOWED_PARAMS | {
+    "attachment_id",
     "author",
     "cat",
     "category",
@@ -130,14 +132,11 @@ HOMEPAGE_EXCLUDED_PARAMS = ALLOWED_PARAMS | {
     "query",
     "s",
     "search",
+    "t",
     "tag",
+    "url",
 }
-_HOMEPAGE_FILE_RE = re.compile(
-    r"^(?:default|home|homepage|index)(\.[a-z0-9]{2,5})?$", re.IGNORECASE
-)
-_LOCALE_SEGMENT_RE = re.compile(
-    r"^([a-z]{2})(?:[_-](?:[a-z]{2}|[a-z]{4}))?$", re.IGNORECASE
-)
+_HOMEPAGE_FILE_RE = re.compile(rf"^{_INDEX_NAMES}(\.[a-z0-9]{{2,5}})?$", re.IGNORECASE)
 
 
 def basic_filter(url: str) -> bool:
@@ -367,14 +366,18 @@ def is_homepage(url: str) -> bool:
         return False
 
     if len(segments) == 2:
-        locale_match = _LOCALE_SEGMENT_RE.match(segments[0])
-        if not locale_match or locale_match[1].lower() not in ISO_LANGS:
+        if (
+            not PATH_LANG_SEGMENT.fullmatch(segments[0])
+            or segments[0][:2].lower() not in ISO_LANGS
+        ):
             return False
         target = segments[1]
     else:
         # Single segment: either a language/locale root (/en/, /en-us) or an index filename
-        locale_match = _LOCALE_SEGMENT_RE.match(segments[0])
-        if locale_match and locale_match[1].lower() in ISO_LANGS:
+        if (
+            PATH_LANG_SEGMENT.fullmatch(segments[0])
+            and segments[0][:2].lower() in ISO_LANGS
+        ):
             return True
         target = segments[0]
 
