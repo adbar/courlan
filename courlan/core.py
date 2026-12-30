@@ -285,8 +285,8 @@ def extract_links(
             and "hreflang" in lowered
             and (langmatch := HREFLANG_REGEX.search(link))
             and not (
-                (lang := langmatch[1].lower()).startswith(primary_subtag(language))
-                or lang == "x-default"
+                (lang := langmatch[1].lower()) == "x-default"
+                or primary_subtag(lang) == primary_subtag(language)
             )
         ):
             continue
