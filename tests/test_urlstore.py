@@ -1552,6 +1552,19 @@ def test_response_code_storage_and_twins():
     assert legacy.get_response_code("https://merge.org") == 403
     assert legacy.urldict["https://merge.org"].errors == 2
 
+    # merging twins when only the older entry has a status preserves it
+    older_only = UrlStore()
+    older_only.add_urls(["http://older.org/a"])
+    older_only.store_response_code("http://older.org", 429)
+    older_only.urldict["http://older.org"].timestamp = datetime(2026, 1, 1)
+    newer_https = DomainEntry()
+    newer_https.timestamp = datetime(2026, 1, 2)
+    older_only.urldict["https://older.org"] = newer_https
+    older_only._merge_twin("https://older.org")
+    assert list(older_only.urldict) == ["https://older.org"]
+    assert older_only.get_response_code("https://older.org") == 429
+    assert older_only.urldict["https://older.org"].errors == 1
+
     # discarded domains ignore response code updates
     store.discard(["https://onlystatus.org"])
     store.store_response_code("https://onlystatus.org", 500)
@@ -1559,7 +1572,7 @@ def test_response_code_storage_and_twins():
 
 
 def test_response_code_backoff_in_get_download_urls(monkeypatch):
-    "4xx responses apply exponential backoff up to 16x; 2xx and 5xx reset it."
+    "403/429/503 apply exponential backoff up to 16x; 404/410 and 2xx keep normal cooldown."
 
     class Clock(datetime):
         current = datetime(2026, 1, 1)
@@ -1582,8 +1595,8 @@ def test_response_code_backoff_in_get_download_urls(monkeypatch):
     Clock.current += timedelta(seconds=5)
     assert store.get_download_urls(time_limit=10) == ["https://example.org/1"]
 
-    # consecutive 4xx scale 4x -> 8x -> 16x and cap at 16x (160s)
-    for code, mult in [(403, 4), (429, 8), (404, 16), (429, 16), (429, 16)]:
+    # consecutive 403/429/503 scale 4x -> 8x -> 16x and cap at 16x (160s)
+    for code, mult in [(403, 4), (429, 8), (503, 16), (429, 16), (429, 16)]:
         store.store_response_code("https://example.org", code)
         wait = 10 * mult
         Clock.current += timedelta(seconds=wait - 1)
@@ -1597,21 +1610,26 @@ def test_response_code_backoff_in_get_download_urls(monkeypatch):
     Clock.current += timedelta(seconds=10)
     assert len(store.get_download_urls(time_limit=10)) == 1
 
-    # 5xx resets error count and does not trigger 4xx backoff
-    store.store_response_code("https://example.org", 429)
-    assert store.urldict["https://example.org"].errors == 1
-    store.store_response_code("https://example.org", 503)
+    # 404 keeps the normal cooldown and 503 extends it
+    store.store_response_code("https://example.org", 404)
     assert store.urldict["https://example.org"].errors == 0
     Clock.current += timedelta(seconds=10)
     assert len(store.get_download_urls(time_limit=10)) == 1
 
-    # time_limit=0 still bypasses cooldown even with active 4xx
+    store.store_response_code("https://example.org", 503)
+    assert store.urldict["https://example.org"].errors == 1
+    Clock.current += timedelta(seconds=10)
+    assert store.get_download_urls(time_limit=10) == []
+    Clock.current += timedelta(seconds=10)
+    assert len(store.get_download_urls(time_limit=10)) == 1
+
+    # time_limit=0 still bypasses cooldown even with active backoff
     store.store_response_code("https://example.org", 429)
     assert len(store.get_download_urls(time_limit=0)) == 1
 
 
 def test_response_code_backoff_in_schedule_and_blocking(monkeypatch):
-    "establish_download_schedule and get_download_urls_blocking honor 4xx backoff."
+    "establish_download_schedule and get_download_urls_blocking honor 403/429/503 backoff."
 
     class Clock(datetime):
         current = datetime(2026, 1, 1)
@@ -1638,7 +1656,7 @@ def test_response_code_backoff_in_schedule_and_blocking(monkeypatch):
         (20.0, "https://example.org/1"),
     ]
 
-    # second call 5s later with another 4xx (4x -> 40s effective limit)
+    # second call 5s later with another backoff code (4x -> 40s effective limit)
     Clock.current += timedelta(seconds=5)
     store.store_response_code("https://example.org", 403)
     # original_timestamp was 0s + 20s -> 15s ahead -> elapsed is -15s -> remaining 55s
@@ -1646,6 +1664,16 @@ def test_response_code_backoff_in_schedule_and_blocking(monkeypatch):
     assert second_batch == [
         (55.0, "https://example.org/2"),
         (95.0, "https://example.org/3"),
+    ]
+
+    # establish_download_schedule waits for the rest of the backoff once normal cooldown is over
+    past_normal = UrlStore()
+    past_normal.add_urls(["https://backoff.org/0", "https://backoff.org/1"])
+    assert past_normal.get_download_urls(time_limit=10) == ["https://backoff.org/0"]
+    past_normal.store_response_code("https://backoff.org", 503)  # 2x -> 20s limit
+    Clock.current += timedelta(seconds=12)  # past normal 10s, 8s left on 20s backoff
+    assert past_normal.establish_download_schedule(max_urls=1, time_limit=10) == [
+        (8.0, "https://backoff.org/1")
     ]
 
     # blocking read waits for 2x cooldown (20s)

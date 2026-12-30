@@ -160,18 +160,16 @@ PathIndex = dict[str, UrlPathTuple]
 
 # positions checked by index before _first_unvisited walks the deque
 _NEAR = 64
-# cap exponential 4xx backoff multiplier at 2**4 = 16x
+# HTTP status codes that affect the whole host and trigger exponential backoff
+_BACKOFF_CODES = frozenset({403, 429, 503})
+# cap exponential backoff multiplier at 2**4 = 16x
 _MAX_BACKOFF_SHIFT = 4
 
 
 def _backoff_limit(entry: DomainEntry, time_limit: float) -> float:
-    "Return the effective cooldown for a domain, increasing exponentially on 4xx responses."
-    if (
-        time_limit > 0
-        and entry.last_status is not None
-        and 400 <= entry.last_status < 500
-    ):
-        return time_limit * (1 << min(max(entry.errors, 1), _MAX_BACKOFF_SHIFT))
+    "Return the effective cooldown for a domain, increasing exponentially on 403/429/503 responses."
+    if time_limit > 0:
+        return time_limit * (1 << min(entry.errors, _MAX_BACKOFF_SHIFT))
     return time_limit
 
 
@@ -822,7 +820,7 @@ class UrlStore:
             if entry.state is State.BUSTED:
                 return
             entry.last_status = status_code
-            if 400 <= status_code < 500:
+            if status_code in _BACKOFF_CODES:
                 entry.errors += 1
             else:
                 entry.errors = 0
