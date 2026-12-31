@@ -59,6 +59,20 @@ time.sleep(delay)
 url = store.get_url(domain)
 ```
 
+Record HTTP status codes with `store_response_code()` so rate-limiting or overload responses (`403`, `429`, `503`) trigger exponential per-domain backoff in `get_download_urls()` and `establish_download_schedule()` (capped at `16x` the base `time_limit`):
+
+```python
+from courlan import UrlStore
+
+store = UrlStore()
+domain = 'https://example.com'
+store.add_urls([f'{domain}/1', f'{domain}/2'])
+
+store.store_response_code(domain, 429)  # backs off 2x; consecutive 403/429/503 double it
+store.get_response_code(domain)         # 429
+store.store_response_code(domain, 200)  # resets backoff
+```
+
 
 ## Scheduled downloads
 
