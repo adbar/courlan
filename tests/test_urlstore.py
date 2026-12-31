@@ -32,6 +32,15 @@ from courlan.urlstore import (
 )
 
 
+@pytest.mark.parametrize("compressed", [True, False])
+def test_slash_variants_with_query_and_fragment(compressed):
+    store = UrlStore(compressed=compressed)
+    url = "https://example.org/docs"
+    store.add_urls([url + "?q=a", url + "/?q=a", url + "#app", url + "#app/"])
+    assert store.dump_urls() == [url + "?q=a", url + "#app", url + "#app/"]
+    assert store.is_known(url + "/?q=a")
+
+
 def test_compressor():
     "Test compression class."
     assert HAS_BZ2 or HAS_ZLIB

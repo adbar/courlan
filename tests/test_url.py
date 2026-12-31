@@ -1025,6 +1025,14 @@ def test_urlutils():
     assert filter_urls(feeds, "category") == filter_urls(feeds, None) == feeds
 
 
+def test_known_link_slash_variants():
+    known = {"https://example.org/docs?q=a#part", "/search?q=a"}
+    assert is_known_link("http://example.org/docs/?q=a#part", known)
+    assert is_known_link("/search/?q=a", known)
+    assert not is_known_link("/search?q=a/", known)
+    assert not is_known_link("https://example.org/docs?q=a#part/", known)
+
+
 def test_clean_url_protocol_detection():
     "Double-URL detection must not fire on single-protocol URLs."
     # single protocol, unchanged
