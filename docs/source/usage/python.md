@@ -287,7 +287,10 @@ is_external('https://google.com/', 'https://www.google.co.uk/')
 Check if a URL is usable in a crawling context:
 
 ```python
-from courlan import is_not_crawlable, is_navigation_page
+from courlan import is_homepage, is_not_crawlable, is_navigation_page
+
+is_homepage('https://example.com/index.php?abc=d')
+# True
 
 is_not_crawlable('https://example.com/login')
 # True
