@@ -181,7 +181,11 @@ def _swap_scheme(url: str) -> str:
 
 def _slash_variant(url: str) -> str:
     "Add a trailing slash, or drop the trailing ones if there are any."
-    return url.rstrip("/") if url[-1] == "/" else url + "/"
+    # A slash in a query value or a fragment is part of the data.
+    path, hashmark, fragment = url.partition("#")
+    path, question, query = path.partition("?")
+    variant = path.rstrip("/") if path.endswith("/") else path + "/"
+    return variant + question + query + hashmark + fragment
 
 
 def is_known_link(link: str, known_links: Collection[str]) -> bool:
